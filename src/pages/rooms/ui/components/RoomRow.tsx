@@ -39,6 +39,10 @@ export const RoomRow = ({ room, currentUserId, onOpen, onDelete }: RoomRowProps)
             <span className={`${s.categoryTag} ${s[`category_${category.replace("-", "")}`]}`}>
               {t(`roomsCategory_${category.replace("-", "")}` as "roomsCategory_general")}
             </span>
+            <span className={`${s.categoryTag} ${s.privacyTag} ${room.password ? s.privacyClosed : s.privacyPublic}`}>
+              <span aria-hidden="true">{room.password ? "🔒" : "🌐"}</span>
+              {room.password ? t("roomsPrivacyClosed") : t("roomsPrivacyPublic")}
+            </span>
           </span>
         </span>
         <span className={s.roomMembers}>

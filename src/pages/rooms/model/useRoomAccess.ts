@@ -22,7 +22,8 @@ export const useRoomAccess = ({ navigate, currentUserId, currentUserName, clearD
   const handleOpenRoom = (roomId: string, room?: Room) => {
     if (clearDeleteError) clearDeleteError();
     if (accessError) setAccessError("");
-    if (room?.password) {
+    const alreadyJoined = Boolean(room?.members?.[currentUserId]) || room?.createdBy === currentUserId;
+    if (room?.password && !alreadyJoined) {
       setAccessTarget(room);
       setAccessPassword("");
       return;

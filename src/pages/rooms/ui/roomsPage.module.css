@@ -991,6 +991,11 @@
 .roomInfo .roomDescription { color: #6e628c; font-size: 20px; line-height: 1.25; white-space: normal; overflow: visible; text-overflow: clip; }
 .roomTags { display: flex; gap: 10px; margin-top: 7px; }
 .categoryTag { padding: 5px 18px; border: 0; border-radius: 15px; background: #eee3fc; color: #483274; font-size: 16px; }
+.privacyTag { display: inline-flex; align-items: center; gap: 6px; }
+.privacyPublic { background: #dff3e7; color: #245c3b; }
+.privacyClosed { background: #f7e5d9; color: #7a3c27; }
+:global(:root[data-theme="dark"]) .privacyPublic { background: #234b36; color: #d7f5e2; }
+:global(:root[data-theme="dark"]) .privacyClosed { background: #553326; color: #ffe2d1; }
 .category_creative { background: #f9ddeb; color: #9d2778; }
 .category_gaming { background: #d8f4df; color: #195735; }
 .category_tech { background: #dfe7ff; color: #314f9c; }
