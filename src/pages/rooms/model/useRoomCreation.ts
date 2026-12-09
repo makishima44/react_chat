@@ -20,6 +20,7 @@ export const useRoomCreation = ({
 }: UseRoomCreationParams) => {
   const [newRoomName, setNewRoomName] = useState("");
   const [newRoomPassword, setNewRoomPassword] = useState("");
+  const [newRoomIsPrivate, setNewRoomIsPrivate] = useState(false);
   const [newRoomDescription, setNewRoomDescription] = useState("");
   const [newRoomCategory, setNewRoomCategory] =
     useState<RoomCategory>("general");
@@ -34,6 +35,12 @@ export const useRoomCreation = ({
 
   const handleRoomPasswordChange = (value: string) => {
     setNewRoomPassword(value);
+    if (createError) setCreateError("");
+  };
+
+  const handleRoomPrivacyChange = (isPrivate: boolean) => {
+    setNewRoomIsPrivate(isPrivate);
+    if (!isPrivate) setNewRoomPassword("");
     if (createError) setCreateError("");
   };
 
@@ -56,8 +63,12 @@ export const useRoomCreation = ({
       setCreateError(t("roomCreateNameLength"));
       return false;
     }
+    if (newRoomIsPrivate && !trimmedPassword) {
+      setCreateError(t("roomCreatePasswordRequired"));
+      return false;
+    }
     if (
-      trimmedPassword &&
+      newRoomIsPrivate &&
       (trimmedPassword.length < 4 || trimmedPassword.length > 32)
     ) {
       setCreateError(t("roomCreatePasswordLength"));
@@ -70,7 +81,7 @@ export const useRoomCreation = ({
     try {
       const docRef = await addDoc(collection(db, "rooms"), {
         name: trimmed,
-        ...(trimmedPassword ? { password: trimmedPassword } : {}),
+        ...(newRoomIsPrivate ? { password: trimmedPassword } : {}),
         ...(newRoomDescription.trim()
           ? { description: newRoomDescription.trim() }
           : {}),
@@ -92,6 +103,7 @@ export const useRoomCreation = ({
       });
       setNewRoomName("");
       setNewRoomPassword("");
+      setNewRoomIsPrivate(false);
       setNewRoomDescription("");
       setNewRoomCategory("general");
       navigate(`/chat/${docRef.id}`);
@@ -109,17 +121,29 @@ export const useRoomCreation = ({
     }
   };
 
+  const resetForm = () => {
+    setNewRoomName("");
+    setNewRoomPassword("");
+    setNewRoomIsPrivate(false);
+    setNewRoomDescription("");
+    setNewRoomCategory("general");
+    setCreateError("");
+  };
+
   return {
     newRoomName,
     newRoomPassword,
+    newRoomIsPrivate,
     newRoomDescription,
     newRoomCategory,
     createError,
     creating,
     handleRoomNameChange,
     handleRoomPasswordChange,
+    handleRoomPrivacyChange,
     handleRoomDescriptionChange,
     handleRoomCategoryChange,
     handleCreateRoom,
+    resetForm,
   };
 };

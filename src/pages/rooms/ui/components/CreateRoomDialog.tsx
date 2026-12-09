@@ -25,22 +25,26 @@ export const CreateRoomDialog = ({
   onClose,
 }: CreateRoomDialogProps) => {
   const { t } = useAppPreferences();
+  const handleClose = () => {
+    creation.resetForm();
+    onClose();
+  };
   const handleSubmit = async (event: FormEvent) => {
-    if (await creation.handleCreateRoom(event)) onClose();
+    if (await creation.handleCreateRoom(event)) handleClose();
   };
 
   return (
     <div
       className={s.overlay}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) handleClose();
       }}
     >
       <form
         className={s.modal}
         onSubmit={handleSubmit}
         onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
+          if (event.key === "Escape") handleClose();
         }}
         role="dialog"
         aria-modal="true"
@@ -54,7 +58,7 @@ export const CreateRoomDialog = ({
           <button
             type="button"
             className={s.closeButton}
-            onClick={onClose}
+            onClick={handleClose}
             aria-label={t("commonCancel")}
           >
             ×
@@ -63,6 +67,8 @@ export const CreateRoomDialog = ({
         <label className={s.field}>
           {t("roomsCreateNameLabel")}
           <input
+            name="roomName"
+            autoComplete="off"
             value={creation.newRoomName}
             onChange={(event) =>
               creation.handleRoomNameChange(event.target.value)
@@ -105,23 +111,39 @@ export const CreateRoomDialog = ({
             ))}
           </select>
         </label>
-        <label className={s.field}>
-          {t("roomsCreatePasswordLabel")}
+        <label className={s.privacyToggle}>
           <input
-            type="password"
-            value={creation.newRoomPassword}
+            type="checkbox"
+            checked={creation.newRoomIsPrivate}
             onChange={(event) =>
-              creation.handleRoomPasswordChange(event.target.value)
+              creation.handleRoomPrivacyChange(event.target.checked)
             }
-            placeholder={t("roomsPasswordOptional")}
-            maxLength={32}
           />
+          <span>{t("roomsMakePrivate")}</span>
         </label>
+        {creation.newRoomIsPrivate && (
+          <label className={s.field}>
+            {t("roomsCreatePasswordLabel")}
+            <input
+              type="password"
+              name="roomPassword"
+              autoComplete="new-password"
+              value={creation.newRoomPassword}
+              onChange={(event) =>
+                creation.handleRoomPasswordChange(event.target.value)
+              }
+              placeholder={t("roomsCreatePasswordPlaceholder")}
+              minLength={4}
+              maxLength={32}
+              required
+            />
+          </label>
+        )}
         {creation.createError && (
           <div className={s.error}>{creation.createError}</div>
         )}
         <div className={s.modalActions}>
-          <button type="button" className={s.cancelButton} onClick={onClose}>
+          <button type="button" className={s.cancelButton} onClick={handleClose}>
             {t("commonCancel")}
           </button>
           <button
