@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 
 import type { Message } from "@/entities/message/model/types";
@@ -27,12 +27,15 @@ type UseRoomsQueryOptions = {
 };
 
 export const useRoomsQuery = (currentUserId: string, { trackUnreadCounts = true }: UseRoomsQueryOptions = {}) => {
-  const [rooms, setRooms] = useState<Room[]>([]);
+  const [roomDocuments, setRoomDocuments] = useState<Room[]>([]);
   const [roomsError, setRoomsError] = useState("");
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const { t } = useAppPreferences();
 
   useEffect(() => {
+    setRoomDocuments([]);
+    setRoomsError("");
+    if (!currentUserId || currentUserId === "anonymous") return;
     const q = query(collection(db, "rooms"), orderBy("createdAt", "desc"));
     const unsubscribe = onSnapshot(
       q,
@@ -40,24 +43,22 @@ export const useRoomsQuery = (currentUserId: string, { trackUnreadCounts = true 
         const nextRooms = snapshot.docs.map((docSnapshot) => ({
           id: docSnapshot.id,
           ...(docSnapshot.data() as Omit<Room, "id">),
-          unreadCount: trackUnreadCounts ? unreadCounts[docSnapshot.id] ?? 0 : 0,
         }));
-        setRooms(nextRooms);
+        setRoomDocuments(nextRooms);
         setRoomsError("");
       },
       () => {
+        setRoomDocuments([]);
         setRoomsError(t("roomsSyncError"));
       },
     );
 
     return () => unsubscribe();
-  }, [t, trackUnreadCounts, unreadCounts]);
+  }, [currentUserId, t]);
 
   useEffect(() => {
-    if (!trackUnreadCounts) {
-      setUnreadCounts({});
-      return;
-    }
+    setUnreadCounts({});
+    if (!trackUnreadCounts || !currentUserId || currentUserId === "anonymous") return;
 
     const q = query(collection(db, "messages"), orderBy("createdAt", "desc"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -79,10 +80,18 @@ export const useRoomsQuery = (currentUserId: string, { trackUnreadCounts = true 
       });
 
       setUnreadCounts(nextUnreadCounts);
+    }, () => {
+      setUnreadCounts({});
+      setRoomsError(t("roomsSyncError"));
     });
 
     return () => unsubscribe();
-  }, [currentUserId, trackUnreadCounts]);
+  }, [currentUserId, t, trackUnreadCounts]);
+
+  const rooms = useMemo(() => roomDocuments.map((room) => ({
+    ...room,
+    unreadCount: trackUnreadCounts ? unreadCounts[room.id] ?? 0 : 0,
+  })), [roomDocuments, trackUnreadCounts, unreadCounts]);
 
   return { rooms, roomsError, setRoomsError };
 };

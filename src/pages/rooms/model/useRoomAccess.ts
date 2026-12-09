@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, FieldPath, serverTimestamp, updateDoc } from "firebase/firestore";
 import { NavigateFunction } from "react-router-dom";
 
 import type { Room } from "@/entities/room/model/types";
@@ -42,22 +42,16 @@ export const useRoomAccess = ({ navigate, currentUserId, currentUserName, clearD
   };
 
   const joinRoom = async (room: Room) => {
-    await setDoc(
+    const role = room.roles?.[currentUserId] ?? room.members?.[currentUserId]?.role ?? (room.createdBy === currentUserId ? "owner" : "member");
+    await updateDoc(
       doc(db, "rooms", room.id),
-      {
-        roles: {
-          [currentUserId]: room.roles?.[currentUserId] ?? room.members?.[currentUserId]?.role ?? (room.createdBy === currentUserId ? "owner" : "member"),
-        },
-        members: {
-          [currentUserId]: {
-            userId: currentUserId,
-            userName: currentUserName,
-            role: room.roles?.[currentUserId] ?? room.members?.[currentUserId]?.role ?? (room.createdBy === currentUserId ? "owner" : "member"),
-            joinedAt: room.members?.[currentUserId]?.joinedAt ?? serverTimestamp(),
-          },
-        },
+      new FieldPath("roles", currentUserId), role,
+      new FieldPath("members", currentUserId), {
+        userId: currentUserId,
+        userName: currentUserName,
+        role,
+        joinedAt: room.members?.[currentUserId]?.joinedAt ?? serverTimestamp(),
       },
-      { merge: true },
     );
   };
 

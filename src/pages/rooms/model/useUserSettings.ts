@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { updateProfile, User } from "firebase/auth";
-import { doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { doc, onSnapshot, writeBatch } from "firebase/firestore";
 
 import { DEFAULT_AVATAR_ID, isAvatarId, type AvatarId } from "@/entities/user/model/avatarOptions";
 import { getNicknameError } from "@/shared/lib/validation";
@@ -24,13 +24,19 @@ export const useUserSettings = (authUser: User | null) => {
       return;
     }
 
-    return onSnapshot(doc(db, "users", authUser.uid), (snapshot) => {
-      const nextAvatarId = snapshot.data()?.avatarId;
-      const validAvatarId = isAvatarId(nextAvatarId) ? nextAvatarId : DEFAULT_AVATAR_ID;
-      setAvatarId(validAvatarId);
-      setSavedAvatarId(validAvatarId);
-    });
-  }, [authUser]);
+    setAvatarId(DEFAULT_AVATAR_ID);
+    setSavedAvatarId(DEFAULT_AVATAR_ID);
+    return onSnapshot(
+      doc(db, "users", authUser.uid),
+      (snapshot) => {
+        const nextAvatarId = snapshot.data()?.avatarId;
+        const validAvatarId = isAvatarId(nextAvatarId) ? nextAvatarId : DEFAULT_AVATAR_ID;
+        setAvatarId(validAvatarId);
+        setSavedAvatarId(validAvatarId);
+      },
+      () => setNicknameError(t("settingsSaveFailed")),
+    );
+  }, [authUser, t]);
 
   const openSettings = () => {
     setNickname(authUser?.displayName ?? "");
@@ -86,7 +92,12 @@ export const useUserSettings = (authUser: User | null) => {
     try {
       if (nicknameChanged) await updateProfile(authUser, { displayName: trimmed });
       await syncUserProfile(authUser);
-      if (avatarChanged) await updateDoc(doc(db, "users", authUser.uid), { avatarId });
+      if (avatarChanged) {
+        const batch = writeBatch(db);
+        batch.update(doc(db, "users", authUser.uid), { avatarId });
+        batch.update(doc(db, "publicProfiles", authUser.uid), { avatarId });
+        await batch.commit();
+      }
       setNickname(trimmed);
       setSavedAvatarId(avatarId);
       setNicknameError("");

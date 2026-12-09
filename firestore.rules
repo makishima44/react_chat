@@ -1,0 +1,212 @@
+rules_version = '2';
+
+// Prototype; tested locally, NOT deployed. See docs/firebase.md before rollout.
+// users/{uid}: private email, emailLower, displayName, displayNameLower (strings
+// <=254); avatarId (enum); searchPrefixes (bounded legacy list); timestamps.
+// publicProfiles/{uid}: public displayName/displayNameLower (<=254), avatarId.
+// rooms/{id}: name (2..40), createdBy (immutable uid), createdAt (immutable),
+// createdByName (<=254), roles/members (maps <=500), optional category,
+// description (<=2000), password (<=32). Rooms are an authenticated public lobby;
+// the legacy password is a UI hint, NOT a confidentiality boundary.
+// messages/{id}: roomId, userId (immutable), user/userName (<=254), text (1..10000),
+// createdAt (immutable), optional editedAt, avatarId and replyTo (bounded map).
+// roomPresence/{roomId_uid}: roomId/userId (immutable), userName, avatarId,
+// isOnline/isTyping (bool), lastActiveAt (server timestamp).
+// directChats/{sortedUidPair}: immutable memberIds (two uids), memberProfiles
+// (only these uids), immutable createdAt, updatedAt, lastMessageText (<=10000),
+// lastMessageAt (timestamp|null), lastMessageSenderId (member uid|null).
+// directChats/{id}/messages/{id}: userId (immutable), userName, text (1..10000),
+// createdAt (immutable), optional editedAt, avatarId and replyTo.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owns(uid) { return signedIn() && request.auth.uid == uid; }
+    function text(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+    function avatar(data) {
+      return !('avatarId' in data) || data.avatarId in ['astronaut', 'robot', 'fox', 'alien', 'cat', 'ghost'];
+    }
+    function isValidUser(d) {
+      return d.keys().hasOnly(['email', 'emailLower', 'displayName', 'displayNameLower', 'avatarId', 'searchPrefixes', 'createdAt', 'updatedAt', 'lastSeenAt'])
+        && text(d.email, 0, 254) && d.email == request.auth.token.get('email', '')
+        && d.emailLower == d.email.lower()
+        && text(d.displayName, 1, 254) && d.displayNameLower == d.displayName.lower()
+        && avatar(d) && d.get('searchPrefixes', []) is list && d.get('searchPrefixes', []).size() <= 512
+        && d.createdAt is timestamp && d.updatedAt is timestamp && d.lastSeenAt is timestamp;
+    }
+    function isValidPublicProfile(d) {
+      return d.keys().hasOnly(['displayName', 'displayNameLower', 'avatarId'])
+        && text(d.displayName, 1, 254) && d.displayNameLower == d.displayName.lower()
+        && avatar(d);
+    }
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create: if owns(uid) && isValidUser(request.resource.data)
+        && request.resource.data.get('searchPrefixes', []) == []
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time && request.resource.data.lastSeenAt == request.time;
+      allow update: if owns(uid) && isValidUser(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.get('searchPrefixes', []) == resource.data.get('searchPrefixes', []);
+    }
+    match /publicProfiles/{uid} {
+      allow read: if signedIn();
+      allow create, update: if owns(uid) && isValidPublicProfile(request.resource.data);
+    }
+
+    function room(id) { return get(/databases/$(database)/documents/rooms/$(id)).data; }
+    function roomExists(id) { return exists(/databases/$(database)/documents/rooms/$(id)); }
+    function isRoomOwner(d) { return signedIn() && d.get('createdBy', '') == request.auth.uid; }
+    function isModerator(d) {
+      return signedIn() && (isRoomOwner(d) || d.get('roles', {}).get(request.auth.uid, '') == 'moderator');
+    }
+    function isValidRoomMember(d, uid, role) {
+      return d is map && d.keys().hasOnly(['userId', 'userName', 'avatarId', 'role', 'joinedAt'])
+        && d.userId == uid && text(d.userName, 1, 254) && d.role == role
+        && avatar(d) && d.joinedAt is timestamp;
+    }
+    function isValidRoom(d) {
+      return d.keys().hasOnly(['name', 'createdAt', 'createdBy', 'createdByName', 'password', 'category', 'description', 'members', 'roles', 'roleUpdate'])
+        && text(d.name, 2, 40) && text(d.createdBy, 1, 128) && text(d.createdByName, 1, 254)
+        && d.createdAt is timestamp && d.roles is map && d.roles.size() <= 500
+        && d.members is map && d.members.size() <= 500
+        && d.roles[d.createdBy] == 'owner' && isValidRoomMember(d.members[d.createdBy], d.createdBy, 'owner')
+        && (!('password' in d) || text(d.password, 0, 32))
+        && (!('description' in d) || text(d.description, 0, 2000))
+        && (!('roleUpdate' in d) || (d.roleUpdate is map && d.roleUpdate.keys().hasOnly(['userId', 'role'])
+          && text(d.roleUpdate.userId, 1, 128) && d.roleUpdate.role in ['member', 'moderator']))
+        && d.get('category', 'general') in ['general', 'tech', 'creative', 'music', 'gaming', 'books', 'off-topic'];
+    }
+    function selfMembershipChange(before, after) {
+      let uid = request.auth.uid;
+      let previousRole = before.roles.get(uid, 'member');
+      let role = uid == before.createdBy ? 'owner' : previousRole;
+      return after.diff(before).affectedKeys().hasOnly(['roles', 'members'])
+        && after.roles.diff(before.roles).affectedKeys().hasOnly([uid])
+        && after.members.diff(before.members).affectedKeys().hasOnly([uid])
+        && after.roles[uid] == role && role in ['owner', 'moderator', 'member']
+        && isValidRoomMember(after.members[uid], uid, role)
+        && after.members[uid].joinedAt == before.members.get(uid, {}).get('joinedAt', request.time);
+    }
+    function ownerMembershipChange(before, after) {
+      let changed = after.roles.diff(before.roles).affectedKeys().union(after.members.diff(before.members).affectedKeys());
+      let change = after.get('roleUpdate', {});
+      return isRoomOwner(before)
+        && after.roles[before.createdBy] == before.roles[before.createdBy]
+        && after.members[before.createdBy] == before.members[before.createdBy]
+        && (changed.size() == 0 || (change.keys().hasOnly(['userId', 'role'])
+          && text(change.userId, 1, 128) && change.userId != before.createdBy
+          && changed.hasOnly([change.userId]) && change.role in ['member', 'moderator']
+          && after.roles[change.userId] == change.role
+          && isValidRoomMember(after.members[change.userId], change.userId, change.role)));
+    }
+    match /rooms/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && isValidRoom(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time
+        && request.resource.data.members[request.auth.uid].joinedAt == request.time
+        && request.resource.data.roles.keys().hasOnly([request.auth.uid])
+        && request.resource.data.members.keys().hasOnly([request.auth.uid]);
+      allow update: if signedIn() && isValidRoom(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (selfMembershipChange(resource.data, request.resource.data)
+          || ownerMembershipChange(resource.data, request.resource.data));
+      allow delete: if isRoomOwner(resource.data);
+    }
+
+    function isValidReply(d) {
+      return d == null || (d is map
+        && d.keys().hasOnly(['id', 'text', 'user', 'userId', 'userName', 'avatarId'])
+        && text(d.id, 1, 128) && text(d.text, 1, 10000)
+        && (!('user' in d) || text(d.user, 0, 254))
+        && (!('userId' in d) || text(d.userId, 0, 128))
+        && (!('userName' in d) || text(d.userName, 0, 254)) && avatar(d));
+    }
+    function isValidMessage(d, direct) {
+      return d.keys().hasOnly(direct
+          ? ['text', 'createdAt', 'editedAt', 'userId', 'userName', 'avatarId', 'replyTo']
+          : ['text', 'createdAt', 'editedAt', 'user', 'userId', 'userName', 'avatarId', 'roomId', 'replyTo'])
+        && text(d.text, 1, 10000) && text(d.userId, 1, 128) && text(d.userName, 1, 254)
+        && d.createdAt is timestamp && (d.get('editedAt', null) == null || d.editedAt is timestamp)
+        && avatar(d) && isValidReply(d.get('replyTo', null))
+        && (direct || (text(d.roomId, 1, 128) && text(d.user, 1, 254)));
+    }
+    match /messages/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && isValidMessage(request.resource.data, false)
+        && request.resource.data.userId == request.auth.uid && request.resource.data.createdAt == request.time
+        && request.resource.data.get('editedAt', null) == null
+        && roomExists(request.resource.data.roomId)
+        && request.auth.uid in room(request.resource.data.roomId).get('members', {});
+      allow update: if signedIn() && resource.data.get('userId', '') == request.auth.uid
+        && isValidMessage(request.resource.data, false)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+        && request.resource.data.editedAt == request.time;
+      allow delete: if signedIn() && (resource.data.get('userId', '') == request.auth.uid
+        || (roomExists(resource.data.roomId) && isModerator(room(resource.data.roomId))));
+    }
+    function isValidPresence(d, id) {
+      return d.keys().hasOnly(['roomId', 'userId', 'userName', 'avatarId', 'isOnline', 'isTyping', 'lastActiveAt'])
+        && text(d.roomId, 1, 128) && d.userId == request.auth.uid
+        && id == d.roomId + '_' + request.auth.uid && text(d.userName, 1, 254) && avatar(d)
+        && d.isOnline is bool && d.isTyping is bool && d.lastActiveAt == request.time && roomExists(d.roomId);
+    }
+    match /roomPresence/{id} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && isValidPresence(request.resource.data, id);
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    function isValidPeer(p, uid) {
+      return p is map && p.keys().hasOnly(['userId', 'displayName', 'email', 'avatarId'])
+        && p.userId == uid && text(p.displayName, 1, 254) && text(p.email, 0, 254) && avatar(p);
+    }
+    function isValidChat(d) {
+      return d.keys().hasOnly(['memberIds', 'memberProfiles', 'createdAt', 'updatedAt', 'lastMessageText', 'lastMessageAt', 'lastMessageSenderId', 'lastMessageId'])
+        && d.memberIds is list && d.memberIds.size() == 2
+        && text(d.memberIds[0], 1, 128) && text(d.memberIds[1], 1, 128) && d.memberIds[0] != d.memberIds[1]
+        && d.memberProfiles is map && d.memberProfiles.keys().hasOnly(d.memberIds)
+        && isValidPeer(d.memberProfiles[d.memberIds[0]], d.memberIds[0])
+        && isValidPeer(d.memberProfiles[d.memberIds[1]], d.memberIds[1])
+        && d.createdAt is timestamp && d.updatedAt is timestamp && text(d.lastMessageText, 0, 10000)
+        && (d.lastMessageAt == null || d.lastMessageAt is timestamp)
+        && (d.get('lastMessageId', null) == null || text(d.lastMessageId, 1, 128))
+        && (d.lastMessageSenderId == null || d.lastMessageSenderId in d.memberIds);
+    }
+    function isChatMember(chatId) {
+      return signedIn() && exists(/databases/$(database)/documents/directChats/$(chatId))
+        && request.auth.uid in get(/databases/$(database)/documents/directChats/$(chatId)).data.memberIds;
+    }
+    match /directChats/{chatId} {
+      allow get: if signedIn() && (!exists(/databases/$(database)/documents/directChats/$(chatId))
+        || request.auth.uid in resource.data.memberIds);
+      allow list: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn() && isValidChat(request.resource.data)
+        && request.auth.uid in request.resource.data.memberIds
+        && request.resource.data.memberIds[0] < request.resource.data.memberIds[1]
+        && chatId == request.resource.data.memberIds[0] + '__' + request.resource.data.memberIds[1]
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
+        && request.resource.data.lastMessageText == '' && request.resource.data.lastMessageAt == null
+        && request.resource.data.lastMessageSenderId == null;
+      allow update: if signedIn() && request.auth.uid in resource.data.memberIds && isValidChat(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberProfiles', 'updatedAt', 'lastMessageText', 'lastMessageAt', 'lastMessageSenderId', 'lastMessageId'])
+        && request.resource.data.memberProfiles.diff(resource.data.memberProfiles).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.updatedAt == request.time;
+      match /messages/{messageId} {
+        allow read: if isChatMember(chatId);
+        allow create: if isChatMember(chatId) && isValidMessage(request.resource.data, true)
+          && request.resource.data.userId == request.auth.uid && request.resource.data.createdAt == request.time
+          && request.resource.data.get('editedAt', null) == null;
+        allow update: if isChatMember(chatId) && resource.data.userId == request.auth.uid
+          && isValidMessage(request.resource.data, true)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+          && request.resource.data.editedAt == request.time;
+        allow delete: if isChatMember(chatId) && resource.data.userId == request.auth.uid;
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

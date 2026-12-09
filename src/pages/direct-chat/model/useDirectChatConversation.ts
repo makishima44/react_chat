@@ -1,12 +1,12 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FirebaseError } from "firebase/app";
-import { collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from "firebase/firestore";
+import { collection, doc, onSnapshot, orderBy, query } from "firebase/firestore";
 
 import type { DirectChat, DirectMessage } from "@/entities/direct-chat/model/types";
 import type { Message } from "@/entities/message/model/types";
 import type { AvatarId } from "@/entities/user/model/avatarOptions";
 import { db } from "@/shared/api/firebase/firebaseConfig";
-import { sendDirectMessage, syncDirectChatSummary } from "@/shared/api/firebase/directChats";
+import { deleteDirectMessage, editDirectMessage, sendDirectMessage } from "@/shared/api/firebase/directChats";
 import { getMentionAliases } from "@/pages/chat/model/mentions";
 import { useAppPreferences } from "@/shared/model/preferences";
 import { useMessageSearch } from "@/pages/chat/model/useMessageSearch";
@@ -113,8 +113,8 @@ export const useDirectChatConversation = ({
   }, [chatId, currentUserId]);
 
   useEffect(() => {
+    setMessages([]);
     if (!chatId || chatStatus !== "ready") {
-      setMessages([]);
       return;
     }
 
@@ -143,7 +143,7 @@ export const useDirectChatConversation = ({
     );
 
     return () => unsubscribe();
-  }, [chatId, chatStatus, t]);
+  }, [chatId, chatStatus, currentUserId, t]);
 
   useEffect(() => {
     setSearchQuery("");
@@ -238,11 +238,7 @@ export const useDirectChatConversation = ({
     setSendError("");
 
     try {
-      await updateDoc(doc(db, "directChats", chatId, "messages", editingMessageId), {
-        text: trimmed,
-        editedAt: serverTimestamp(),
-      });
-      await syncDirectChatSummary(chatId);
+      await editDirectMessage(chatId, editingMessageId, trimmed);
       handleCancelEdit();
     } catch (error) {
       const firebaseError = error as FirebaseError;
@@ -269,8 +265,7 @@ export const useDirectChatConversation = ({
     setSendError("");
 
     try {
-      await deleteDoc(doc(db, "directChats", chatId, "messages", deleteTarget.id));
-      await syncDirectChatSummary(chatId);
+      await deleteDirectMessage(chatId, deleteTarget.id);
       if (editingMessageId === deleteTarget.id) {
         handleCancelEdit();
       }

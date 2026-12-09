@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, FieldPath, serverTimestamp, updateDoc } from "firebase/firestore";
 import type { User } from "firebase/auth";
 import type { Room } from "@/entities/room/model/types";
 import { getRoomRole } from "@/entities/room/model/roles";
@@ -24,22 +24,15 @@ export const useRoomMembership = ({ roomId, authUser, roomDetails, roomStatus, c
       return;
     }
 
-    void setDoc(
+    void updateDoc(
       doc(db, "rooms", roomId),
-      {
-        roles: {
-          [authUser.uid]: role,
-        },
-        members: {
-          [authUser.uid]: {
-            userId: authUser.uid,
-            userName: currentUserName,
-            role,
-            joinedAt: roomDetails.members?.[authUser.uid]?.joinedAt ?? serverTimestamp(),
-          },
-        },
+      new FieldPath("roles", authUser.uid), role,
+      new FieldPath("members", authUser.uid), {
+        userId: authUser.uid,
+        userName: currentUserName,
+        role,
+        joinedAt: roomDetails.members?.[authUser.uid]?.joinedAt ?? serverTimestamp(),
       },
-      { merge: true },
     ).catch(() => {});
   }, [authUser, currentUserName, roomDetails, roomId, roomStatus]);
 };

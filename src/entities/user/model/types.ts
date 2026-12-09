@@ -7,8 +7,10 @@ export type UserProfile = {
   displayName: string;
   displayNameLower: string;
   avatarId?: string;
-  searchPrefixes: string[];
+  searchPrefixes?: string[];
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   lastSeenAt?: Timestamp | null;
 };
+
+export type PublicUserProfile = Pick<UserProfile, "id" | "displayName" | "displayNameLower" | "avatarId">;

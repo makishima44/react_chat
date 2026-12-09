@@ -24,3 +24,12 @@ dist-ssr
 *.sw?
 
 .env
+.env.*
+!.env.example
+!.env.emulator
+.firebase/
+*-debug.log
+firebase-export-*/
+*service-account*.json
+*serviceAccount*.json
+application_default_credentials.json

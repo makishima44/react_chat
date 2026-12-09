@@ -1,4 +1,4 @@
-import type { UserProfile } from "@/entities/user/model/types";
+import type { PublicUserProfile } from "@/entities/user/model/types";
 import { Avatar } from "@/shared/ui/avatar/Avatar";
 import { DEFAULT_AVATAR_ID, getAvatarIdForUser, isAvatarId } from "@/entities/user/model/avatarOptions";
 import { Button } from "@/shared/ui/button";
@@ -10,10 +10,10 @@ type UserSearchPanelProps = {
   searchValue: string;
   searchError: string;
   searchLoading: boolean;
-  searchResults: UserProfile[];
+  searchResults: PublicUserProfile[];
   onSearchValueChange: (value: string) => void;
   onSearchSubmit: () => void;
-  onStartDirectChat: (profile: UserProfile) => void;
+  onStartDirectChat: (profile: PublicUserProfile) => void;
 };
 
 export const UserSearchPanel = ({
@@ -59,7 +59,6 @@ export const UserSearchPanel = ({
                 <Avatar avatarId={isAvatarId(profile.avatarId) ? profile.avatarId : getAvatarIdForUser(profile.id) ?? DEFAULT_AVATAR_ID} size="medium" alt="" />
               <div className={s.userIdentity}>
                 <span className={s.userName}>{profile.displayName}</span>
-                <span className={s.userEmail}>{profile.email}</span>
               </div>
               <span className={s.userAction}>{t("directMessagesOpenChat")}</span>
             </button>

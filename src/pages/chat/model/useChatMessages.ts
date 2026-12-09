@@ -63,10 +63,8 @@ export const useChatMessages = ({
   }, [authUser, messages, roomId, roomStatus]);
 
   useEffect(() => {
-    if (!roomId || roomStatus === "missing") {
-      setMessages([]);
-      return;
-    }
+    setMessages([]);
+    if (!roomId || !authUser || roomStatus !== "ready") return;
 
     const messagesQuery = query(collection(db, "messages"), where("roomId", "==", roomId), orderBy("createdAt"));
     const unsubscribe = onSnapshot(
@@ -116,7 +114,7 @@ export const useChatMessages = ({
     );
 
     return () => unsubscribe();
-  }, [isOwnMessage, mentionAliases, notificationPermission, onError, roomId, roomName, roomStatus, t]);
+  }, [authUser, isOwnMessage, mentionAliases, notificationPermission, onError, roomId, roomName, roomStatus, t]);
 
   return messages;
 };

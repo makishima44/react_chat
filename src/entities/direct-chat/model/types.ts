@@ -16,6 +16,7 @@ export type DirectChat = {
   lastMessageText?: string;
   lastMessageAt?: Timestamp | null;
   lastMessageSenderId?: string;
+  lastMessageId?: string | null;
 };
 
 export type DirectMessageReply = {

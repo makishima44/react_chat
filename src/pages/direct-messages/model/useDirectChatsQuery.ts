@@ -11,6 +11,8 @@ export const useDirectChatsQuery = (currentUserId: string) => {
   const { t } = useAppPreferences();
 
   useEffect(() => {
+    setDirectChats([]);
+    setDirectChatsError("");
     if (!currentUserId || currentUserId === "anonymous") {
       setDirectChats([]);
       return;
@@ -35,6 +37,7 @@ export const useDirectChatsQuery = (currentUserId: string) => {
         setDirectChatsError("");
       },
       () => {
+        setDirectChats([]);
         setDirectChatsError(t("directChatsSyncFailed"));
       },
     );

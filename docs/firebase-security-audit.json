@@ -1,0 +1,36 @@
+{
+  "score": 1,
+  "summary": "2026-12-09: active production Firestore rules permit anonymous reads and writes. The tested local prototype has not been deployed; production remains critical.",
+  "findings": [
+    {
+      "check": "Authorization",
+      "severity": "critical",
+      "issue": "Active production catch-all rule allows read and write if true.",
+      "recommendation": "Review legacy data, prepare a backup and approve a coordinated rollout of restrictive rules. Local rules are not deployed rules."
+    },
+    {
+      "check": "Business logic vs rules",
+      "severity": "major",
+      "issue": "Room passwords are readable client data; global room-message reads and self-join make them unsuitable as a confidentiality boundary.",
+      "recommendation": "Agree on public lobby vs confidential room semantics, then implement a trusted admission flow and matching queries."
+    },
+    {
+      "check": "Mixed content",
+      "severity": "moderate",
+      "issue": "Old search reads email-bearing user profiles. Local client now uses a separate nickname directory and local rules restrict users to owners; cloud has not been secured.",
+      "recommendation": "Roll out publicProfiles together with private profile rules; sync on login or approve an idempotent backfill without emails."
+    },
+    {
+      "check": "Authority source",
+      "severity": "major",
+      "issue": "Existing ownership and role fields were stored while production rules were open. A rule change cannot establish their historical trustworthiness.",
+      "recommendation": "Perform a bounded read-only preflight and review ownership with the data owner; do not infer missing owners from participants."
+    },
+    {
+      "check": "Resource exhaustion and integrity",
+      "severity": "moderate",
+      "issue": "Unbounded history/unread subscriptions, best-effort presence, missing backend rate limits and client-managed display metadata remain.",
+      "recommendation": "Design pagination, unread summaries, presence expiry and abuse controls; evaluate App Check after authorization is corrected."
+    }
+  ]
+}

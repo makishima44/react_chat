@@ -2,7 +2,7 @@ import { signOut } from "firebase/auth";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import type { UserProfile } from "@/entities/user/model/types";
+import type { PublicUserProfile } from "@/entities/user/model/types";
 import { auth } from "@/shared/api/firebase/firebaseConfig";
 import { Avatar } from "@/shared/ui/avatar/Avatar";
 import { getOrCreateDirectChat, searchUserProfiles } from "@/shared/api/firebase/directChats";
@@ -30,7 +30,7 @@ export const DirectMessagesPage = () => {
   const [searchValue, setSearchValue] = useState("");
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
-  const [searchResults, setSearchResults] = useState<UserProfile[]>([]);
+  const [searchResults, setSearchResults] = useState<PublicUserProfile[]>([]);
   const [directChatActionId, setDirectChatActionId] = useState<string | null>(null);
   const { directChats, directChatsError } = useDirectChatsQuery(currentUserId);
 
@@ -78,7 +78,7 @@ export const DirectMessagesPage = () => {
     }
   };
 
-  const handleStartDirectChat = async (profile: UserProfile) => {
+  const handleStartDirectChat = async (profile: PublicUserProfile) => {
     if (!authUser || directChatActionId) return;
 
     setDirectChatActionId(profile.id);
@@ -88,8 +88,8 @@ export const DirectMessagesPage = () => {
       const chatId = await getOrCreateDirectChat(currentMemberProfile, {
         userId: profile.id,
         displayName: profile.displayName,
-        email: profile.email,
-        avatarId: profile.avatarId,
+        email: "",
+        ...(profile.avatarId ? { avatarId: profile.avatarId } : {}),
       });
       navigate(`/dm/${chatId}`);
     } catch {

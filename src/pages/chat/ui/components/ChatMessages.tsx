@@ -1,4 +1,4 @@
-import { FormEvent, Fragment, RefObject } from "react";
+import { FormEvent, Fragment, RefObject, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import type { Message } from "@/entities/message/model/types";
 import { getAvatarIdForUser, isAvatarId, type AvatarId } from "@/entities/user/model/avatarOptions";
@@ -123,6 +123,26 @@ export const ChatMessages = ({
   onReplyMessage,
 }: ChatMessagesProps) => {
   const { t } = useAppPreferences();
+  const [contextMenu, setContextMenu] = useState<{ message: Message; x: number; y: number } | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!contextMenuRef.current?.contains(event.target as Node)) setContextMenu(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setContextMenu(null);
+    };
+
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [contextMenu]);
 
   const isOwnMessage = (msg: Message) =>
     msg.userId ? msg.userId === currentUserId : msg.user === currentUserName || (currentUserEmail && msg.user === currentUserEmail);
@@ -145,6 +165,11 @@ export const ChatMessages = ({
           <div
             key={msg.id}
             className={clsx(s.message, isOwn && s.messageOwn, isEditing && s.messageEditing, mentionsCurrentUser && s.messageMentioned)}
+            onContextMenu={(event) => {
+              if (isEditing || isProcessing) return;
+              event.preventDefault();
+              setContextMenu({ message: msg, x: event.clientX, y: event.clientY });
+            }}
           >
             <div className={s.messageMeta}>
               <Avatar
@@ -193,11 +218,6 @@ export const ChatMessages = ({
                 </span>
                 {msg.editedAt && <span className={s.editedTag}>{t("chatEdited")}</span>}
                 <div className={s.messageActions}>
-                  <button className={s.messageDesktopReply} type="button" disabled={isProcessing} onClick={() => onReplyMessage(msg)}>
-                    {t("chatReply")}
-                  </button>
-                  {isOwn && <button className={s.messageDesktopAction} type="button" disabled={isProcessing} onClick={() => onStartEdit(msg)}>{t("chatEdit")}</button>}
-                  {canDeleteMessage && <button className={s.messageDesktopAction} type="button" disabled={isProcessing} onClick={() => onDeleteMessage(msg)}>{canDeleteMessage && !isOwn ? t("chatModerateDelete") : t("commonDelete")}</button>}
                   <details className={s.messageMenu}>
                     <summary aria-label={t("chatMessageActions")}>···</summary>
                     <div className={s.messageMenuItems}>
@@ -213,6 +233,22 @@ export const ChatMessages = ({
         );
       })}
       <div ref={messagesEndRef} />
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          className={s.messageContextMenu}
+          style={{ left: Math.min(contextMenu.x, window.innerWidth - 200), top: Math.min(contextMenu.y, window.innerHeight - 170) }}
+          role="menu"
+        >
+          <button type="button" role="menuitem" onClick={() => { onReplyMessage(contextMenu.message); setContextMenu(null); }}>{t("chatReply")}</button>
+          {isOwnMessage(contextMenu.message) && <button type="button" role="menuitem" onClick={() => { onStartEdit(contextMenu.message); setContextMenu(null); }}>{t("chatEdit")}</button>}
+          {(isOwnMessage(contextMenu.message) || canModerate) && (
+            <button type="button" role="menuitem" onClick={() => { onDeleteMessage(contextMenu.message); setContextMenu(null); }}>
+              {canModerate && !isOwnMessage(contextMenu.message) ? t("chatModerateDelete") : t("commonDelete")}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

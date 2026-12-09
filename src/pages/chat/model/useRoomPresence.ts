@@ -92,7 +92,7 @@ export const useRoomPresence = ({ roomId, authUser, roomStatus, currentUserName,
         setOnlineUsers(activeUsers);
       },
       () => {
-        // Presence issues should not break chat; ignore snapshot error.
+        setOnlineUsers([]);
       },
     );
 

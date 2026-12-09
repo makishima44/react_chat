@@ -63,9 +63,9 @@ export const useChatMessageActions = ({
           ? {
               id: replyTarget.id,
               text: replyTarget.text,
-              user: replyTarget.user,
-              userName: replyTarget.userName,
-              avatarId: replyTarget.avatarId,
+              ...(replyTarget.user ? { user: replyTarget.user } : {}),
+              ...(replyTarget.userName ? { userName: replyTarget.userName } : {}),
+              ...(replyTarget.avatarId ? { avatarId: replyTarget.avatarId } : {}),
             }
           : null,
       });

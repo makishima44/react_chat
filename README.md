@@ -1,39 +1,65 @@
-# 🖥️ React Chat App
+# After Hours
 
-A simple chat application built with React, inspired by old-school vanilla interfaces. Send and receive messages, manage conversations, and enjoy a minimal, nostalgic UI with a focus on simplicity and usability.
+Клиентский чат на React 19, TypeScript strict и Vite: комнаты, роли, присутствие,
+личные диалоги, ru/en, светлая/тёмная темы и PWA. Firebase Auth обслуживает вход
+по email/паролю, Firestore — данные и realtime. Собственного сервера нет.
 
-## Direct Messages
+## Разработка
 
-The app now supports one-to-one direct messages in addition to room chat.
+Нужны Node.js 24 LTS, npm; для Firestore Emulator — Java 21+.
+Используется `package-lock.json`. `pnpm-lock.yaml` оставлен без перегенерации
+и не отражает новые инструменты/исправления зависимостей.
 
-### Firestore collections
+```powershell
+npm ci
+# Терминал 1: только локальные сервисы, demo-after-hours
+npm run firebase:emulators
+# Терминал 2: тестовые аккаунты/комната и приложение
+npm run firebase:seed
+npm run dev:emulator
+```
 
-- `users`
-  - stores searchable user profiles synced from Firebase Auth
-  - fields used by the app: `email`, `emailLower`, `displayName`, `displayNameLower`, `searchPrefixes`
-- `directChats`
-  - one document per user pair
-  - fields used by the app: `memberIds`, `memberProfiles`, `updatedAt`, `lastMessageText`, `lastMessageAt`, `lastMessageSenderId`
-- `directChats/{chatId}/messages`
-  - message history for a specific direct chat
+Тестовые аккаунты: `alice@example.test`, `bob@example.test`.
+Локальный пароль: `Local-only-123!`. Это открытые фикстуры исключительно эмулятора.
+Emulator UI: http://127.0.0.1:4000. URL Vite смотрите в терминале (по умолчанию 3000).
+Данные эмуляторов по умолчанию исчезают после остановки.
 
-### Required indexes
+Для облака скопируйте `.env.example` в `.env` и заполните публичную конфигурацию
+Web App проекта `react-chat-b3773`. `npm run dev` использует реальную базу.
 
-Create Firestore composite indexes for:
+```powershell
+npm run lint
+npm run build
+# Остановите ручной экземпляр эмуляторов перед следующей командой:
+npm run test:firebase
+```
 
-- `users`: `searchPrefixes` `array-contains` + `displayNameLower` ascending
-- `directChats`: `memberIds` `array-contains` + `updatedAt` descending
+`test:firebase` запускает/останавливает эмуляторы, проверяет Auth, Security Rules
+и настоящие Firebase helpers, включая конкурентные операции. Тесты очищают
+только локальную Firestore-базу `demo-after-hours`. CI не выполняет деплой.
 
-Single-field ordering for `createdAt` is also required for:
+## Firebase и AI-агент
 
-- `directChats/{chatId}/messages`
-- existing room messages queries
+```powershell
+npm run firebase -- --version
+npm run firebase -- login:list
+npm run firebase -- use
+npm run firebase -- firestore:databases:list --project react-chat-b3773
+npm run firebase:mcp -- list
+npm run firebase:mcp -- call firebase_get_project
+npm run firebase:mcp -- schema firestore_query_collection
+```
 
-### Rules expectations
+Официальные Firebase Plugin и skills установлены в Codex. `firebase:mcp` —
+проверенный терминальный клиент официального MCP для сессий без загруженного
+плагина. Доступ зависит от сохранённой Google-авторизации и прав аккаунта.
 
-Your Firestore rules should allow:
+**Аудит 2026-12-09 обнаружил открытые production-правила Firestore.** Локальные
+`firestore.rules` — проверенный прототип, он **не развёрнут**. Комнаты пока являются
+общим пространством авторизованных пользователей; старый пароль комнаты не
+обеспечивает конфиденциальность. Поиск нового клиента использует `publicProfiles`
+без email; старые профили попадают туда при загрузке нового клиента либо через
+согласованный backfill.
 
-- authenticated users to read public user profiles from `users`
-- authenticated users to create/update only their own `users/{uid}` document
-- only members listed in `directChats.memberIds` to read a direct chat
-- only members listed in `directChats.memberIds` to read/write documents in `directChats/{chatId}/messages`
+Полный аудит, модель данных, ограничения и порядок согласованного rollout:
+[docs/firebase.md](docs/firebase.md). Инструкции агента: [AGENTS.md](AGENTS.md).

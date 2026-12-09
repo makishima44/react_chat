@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "react-chat-b3773",
+    "production": "react-chat-b3773",
+    "emulator": "demo-after-hours"
+  }
+}

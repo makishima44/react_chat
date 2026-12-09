@@ -1397,6 +1397,35 @@
 .messageMenu { display: none; }
 .messageMobileReply { display: none; }
 
+.messageContextMenu {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  gap: 3px;
+  width: 184px;
+  padding: 5px;
+  border: 1px solid rgba(var(--text-rgb), .15);
+  border-radius: 11px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+}
+
+.messageContextMenu button {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.messageContextMenu button:hover,
+.messageContextMenu button:focus-visible { background: rgba(var(--text-rgb), .08); }
+.messageContextMenu button:focus-visible { outline: 2px solid var(--action-bg); }
+
 .roomPage .mobileSearchButton {
   display: inline-flex;
   width: 40px;
@@ -1494,8 +1523,6 @@
   .roomPage .messageBody { width: min(92%, 600px); padding: 7px 9px; border-radius: 12px 12px 12px 4px; }
   .roomPage .messageOwn .messageBody { border-radius: 12px 4px 12px 12px; }
   .messageActions { grid-column: 2; grid-row: 2 / span 2; gap: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
-  .messageActions .messageDesktopReply,
-  .messageActions .messageDesktopAction { display: none; }
   .messageMenu { display: block; position: relative; margin: 0 0 0 auto; }
   .messageMenu summary { display: grid; place-items: center; list-style: none; width: 34px; height: 34px; border: 1px solid rgba(var(--text-rgb), .15); border-radius: 9px; color: var(--text); font-size: 21px; line-height: 1; cursor: pointer; }
   .messageMenu summary::-webkit-details-marker { display: none; }

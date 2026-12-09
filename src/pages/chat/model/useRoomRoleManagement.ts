@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { doc, setDoc } from "firebase/firestore";
+import { doc, FieldPath, updateDoc } from "firebase/firestore";
 import type { Room, RoomMember, RoomRole } from "@/entities/room/model/types";
 import { db } from "@/shared/api/firebase/firebaseConfig";
 import type { TranslateFn } from "@/shared/model/preferences";
@@ -24,20 +24,14 @@ export const useRoomRoleManagement = ({ roomId, roomDetails, canManageCurrentRoo
     onError("");
 
     try {
-      await setDoc(
+      await updateDoc(
         doc(db, "rooms", roomId),
-        {
-          roles: {
-            [member.userId]: role,
-          },
-          members: {
-            [member.userId]: {
-              ...member,
-              role,
-            },
-          },
+        "roleUpdate", { userId: member.userId, role },
+        new FieldPath("roles", member.userId), role,
+        new FieldPath("members", member.userId), {
+          ...member,
+          role,
         },
-        { merge: true },
       );
     } catch (error) {
       onError(getPermissionError(error, t("roomRolesDenied"), t("roomRolesFailed")));
